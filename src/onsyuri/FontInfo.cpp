@@ -26,6 +26,7 @@
 #include "Utils.h"
 #include <stdio.h>
 #include <string.h>
+#include <math.h>
 
 #if defined(ANDROID)
 #include "SDL.h"
@@ -65,6 +66,7 @@ static struct FontContainer{
 char *FontInfo::cache_font_file = NULL;
 void *FontInfo::font_cache = NULL;
 int FontInfo::font_cache_size = 0;
+double FontInfo::global_scale = ONS_FONT_SCALE_DEFAULT;
 
 FontInfo::FontInfo()
 {
@@ -90,6 +92,64 @@ void FontInfo::reset()
     is_shadow = true;
     is_transparent = true;
     is_newline_accepted = false;
+
+    og_font_size_xy[0] = og_font_size_xy[1] = 0;
+    og_num_xy[0] = og_num_xy[1] = 0;
+    og_pitch_xy[0] = og_pitch_xy[1] = 0;
+    spacing_xy[0] = spacing_xy[1] = 0;
+}
+
+void FontInfo::setFontParametersForScaling(int sizeX, int sizeY, double scale)
+{
+    setFontParametersForScaling(sizeX, sizeY, 0, 0, scale);
+}
+
+void FontInfo::setFontParametersForScaling(int sizeX, int sizeY, int spacingX, int spacingY, double scale)
+{
+    og_font_size_xy[0] = sizeX;
+    og_font_size_xy[1] = sizeY;
+    og_num_xy[0] = num_xy[0];
+    og_num_xy[1] = num_xy[1];
+    og_pitch_xy[0] = sizeX + spacingX;
+    og_pitch_xy[1] = sizeY + spacingY;
+    spacing_xy[0] = spacingX;
+    spacing_xy[1] = spacingY;
+    updateFontScaling(scale);
+}
+
+void FontInfo::updateFontScaling(double scale)
+{
+    // Nothing to scale until the script has supplied a window/font setup.
+    if (og_font_size_xy[0] <= 0 || og_font_size_xy[1] <= 0 || og_num_xy[0] <= 0)
+        return;
+
+    font_size_xy[0] = (int)floor(og_font_size_xy[0] * scale);
+    font_size_xy[1] = (int)floor(og_font_size_xy[1] * scale);
+    if (font_size_xy[0] < 1) font_size_xy[0] = 1;
+    if (font_size_xy[1] < 1) font_size_xy[1] = 1;
+
+    pitch_xy[0] = font_size_xy[0] + spacing_xy[0];
+    // Keep the vertical pitch so the text window retains its original height.
+    // Growing the row count would push the last lines past the drawn window
+    // (and often past the screen edge); the engine pages via
+    // getRemainingLine(), so fewer columns per page is safe.
+    pitch_xy[1] = og_pitch_xy[1] > 0 ? og_pitch_xy[1]
+                                     : font_size_xy[1] + spacing_xy[1];
+
+    int display_width = og_num_xy[0] * og_pitch_xy[0];
+    if (display_width <= 0)
+        display_width = og_num_xy[0] * (og_font_size_xy[0] + spacing_xy[0]);
+    num_xy[0] = (int)floor((double)display_width / pitch_xy[0]);
+    if (num_xy[0] < 1) num_xy[0] = 1;
+    // Keep the row count unchanged: the window geometry must not move.
+    num_xy[1] = og_num_xy[1] > 0 ? og_num_xy[1] : 1;
+}
+
+void FontInfo::updateFontScaling(int numX, int numY, double scale)
+{
+    og_num_xy[0] = numX;
+    og_num_xy[1] = numY;
+    updateFontScaling(scale);
 }
 
 void *FontInfo::openFont( char *font_file, int ratio1, int ratio2 )

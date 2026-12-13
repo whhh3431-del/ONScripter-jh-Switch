@@ -62,10 +62,18 @@ int ONScripter::loadSaveFile2( int file_version )
     sentence_font.top_xy[1] = readInt();
     sentence_font.num_xy[0] = readInt();
     sentence_font.num_xy[1] = readInt();
-    sentence_font.font_size_xy[0] = readInt();
-    sentence_font.font_size_xy[1] = readInt();
-    sentence_font.pitch_xy[0] = readInt();
-    sentence_font.pitch_xy[1] = readInt();
+    int saved_font_size_x = readInt();
+    int saved_font_size_y = readInt();
+    int saved_pitch_x = readInt();
+    int saved_pitch_y = readInt();
+    // Saves store the script-specified (unscaled) values, so re-apply the
+    // current scale here instead of trusting the stored layout.
+    sentence_font.setFontParametersForScaling(saved_font_size_x, saved_font_size_y,
+                                              saved_pitch_x - saved_font_size_x,
+                                              saved_pitch_y - saved_font_size_y,
+                                              FontInfo::global_scale);
+    sentence_font.pitch_xy[0] = (saved_pitch_x - saved_font_size_x) + sentence_font.font_size_xy[0];
+    sentence_font.pitch_xy[1] = (saved_pitch_y - saved_font_size_y) + sentence_font.font_size_xy[1];
     for ( i=0 ; i<3 ; i++ )
         sentence_font.window_color[2-i] = readChar();
     if ( readChar() == 0x00 ) sentence_font.is_transparent = true;
@@ -475,12 +483,14 @@ void ONScripter::saveSaveFile2( bool output_flag )
     
     writeInt( sentence_font.top_xy[0], output_flag );
     writeInt( sentence_font.top_xy[1], output_flag );
-    writeInt( sentence_font.num_xy[0], output_flag );
-    writeInt( sentence_font.num_xy[1], output_flag );
-    writeInt( sentence_font.font_size_xy[0], output_flag );
-    writeInt( sentence_font.font_size_xy[1], output_flag );
-    writeInt( sentence_font.pitch_xy[0], output_flag );
-    writeInt( sentence_font.pitch_xy[1], output_flag );
+    // Store the script-specified (unscaled) values so saves stay
+    // compatible with builds that do not scale text.
+    writeInt( sentence_font.og_num_xy[0] ? sentence_font.og_num_xy[0] : sentence_font.num_xy[0], output_flag );
+    writeInt( sentence_font.og_num_xy[1] ? sentence_font.og_num_xy[1] : sentence_font.num_xy[1], output_flag );
+    writeInt( sentence_font.og_font_size_xy[0] ? sentence_font.og_font_size_xy[0] : sentence_font.font_size_xy[0], output_flag );
+    writeInt( sentence_font.og_font_size_xy[1] ? sentence_font.og_font_size_xy[1] : sentence_font.font_size_xy[1], output_flag );
+    writeInt( sentence_font.og_pitch_xy[0] ? sentence_font.og_pitch_xy[0] : sentence_font.pitch_xy[0], output_flag );
+    writeInt( sentence_font.og_pitch_xy[1] ? sentence_font.og_pitch_xy[1] : sentence_font.pitch_xy[1], output_flag );
     for ( i=0 ; i<3 ; i++ )
         writeChar( sentence_font.window_color[2-i], output_flag );
     writeChar( ( sentence_font.is_transparent )?0x00:0xff, output_flag ); 

@@ -81,6 +81,7 @@ void optionHelp()
     printf( "      --fullscreen\tstart in fullscreen mode (alt+f or alt+enter)\n");
     printf( "      --fullscreen2\tstart in fullscreen mode with stretch (f10 toggle stretch)\n");
     printf( "      --sharpness 3.1 \t use gles to make image sharp\n");
+    printf( "      --fontscale 1.25\tincrease dialogue text size (1.0-3.0)\n");
     printf( "      --no-video\tdo not decode video\n");
     printf( "      --no-vsync\tturn off vsync\n\n");
 
@@ -425,6 +426,13 @@ void parseOption(int argc, char *argv[]) {
                 argv++;
                 ons.setSharpness(atof(argv[0]));
             }
+            else if ( !strcmp( argv[0]+1, "fontscale" ) || !strcmp( argv[0]+1, "-fontscale" ) ){
+                argc--;
+                argv++;
+                FontInfo::global_scale = atof(argv[0]);
+                if ( FontInfo::global_scale < 1.0 ) FontInfo::global_scale = 1.0;
+                if ( FontInfo::global_scale > 3.0 ) FontInfo::global_scale = 3.0;
+            }
             else if (!strcmp(argv[0]+1, "-no-video")){
 			    ons.setVideoOff();
 			}
@@ -763,13 +771,18 @@ int main(int argc, char *argv[])
     }
     else fp = fopen(argfilename, "r");
     if (fp) {
-        char **args = new char*[16];
+        char **args = new char*[32];
         int argn = 0;
-        args[argn] = new char[64];
-        while (argn < 16 && (fscanf(fp, "%s", args[argn]) > 0)) {
+        args[argn] = new char[256];
+        while (argn < 32 && (fscanf(fp, "%s", args[argn]) > 0)) {
             ++argn;
-            if (argn < 16) args[argn] = new char[64];
+            if (argn < 32) args[argn] = new char[256];
         }
+        // Strip a UTF-8 BOM that Notepad may prepend to ons_args.
+        if (argn > 0 && (unsigned char)args[0][0] == 0xEF &&
+            (unsigned char)args[0][1] == 0xBB &&
+            (unsigned char)args[0][2] == 0xBF)
+            memmove(args[0], args[0] + 3, strlen(args[0] + 3) + 1);
         parseOption(argn, args);
         for (int i = 0; i < argn; ++i) delete[] args[i];
         delete[] args;

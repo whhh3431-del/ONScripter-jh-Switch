@@ -33,6 +33,12 @@
 #endif
 #include "BaseReader.h"
 
+// Default text scale. Bake a different value here for a fixed build,
+// or override at runtime with "-fontscale 1.25" in ons_args.
+#ifndef ONS_FONT_SCALE_DEFAULT
+#define ONS_FONT_SCALE_DEFAULT 1.0
+#endif
+
 typedef unsigned char uchar3[3];
 
 class FontInfo{
@@ -63,6 +69,17 @@ public:
     bool rubyon_flag;
     int tateyoko_mode;
 
+    // ----------------------------------------
+    // Font scaling (ported from ONScripter-Plus)
+    // og_* keep the values specified by the script; the effective
+    // font_size_xy / pitch_xy / num_xy are derived from them.
+    // ----------------------------------------
+    static double global_scale;
+    int og_font_size_xy[2];  // script-specified (unscaled) font size
+    int og_num_xy[2];        // script-specified (unscaled) rows/columns
+    int og_pitch_xy[2];      // script-specified (unscaled) pitch
+    int spacing_xy[2];       // script-specified character spacing
+
     FontInfo();
     void reset();
     void *openFont( char *font_file, int ratio1, int ratio2 );
@@ -82,6 +99,11 @@ public:
     void advanceCharInHankaku(int offest);
     void addLineOffset(int margin);
     void setRubyOnFlag(bool flag);
+
+    void setFontParametersForScaling(int sizeX, int sizeY, double scale);
+    void setFontParametersForScaling(int sizeX, int sizeY, int spacingX, int spacingY, double scale);
+    void updateFontScaling(double scale);
+    void updateFontScaling(int numX, int numY, double scale);
 
     SDL_Rect calcUpdatedArea(int start_xy[2], int ratio1, int ratio2);
     void addShadeArea(SDL_Rect &rect, int dx, int dy, int dw, int dh);

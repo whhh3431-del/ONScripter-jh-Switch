@@ -990,12 +990,12 @@ void ONScripter::resetSub()
 void ONScripter::resetSentenceFont()
 {
     sentence_font.reset();
-    sentence_font.font_size_xy[0] = DEFAULT_FONT_SIZE;
-    sentence_font.font_size_xy[1] = DEFAULT_FONT_SIZE;
     sentence_font.top_xy[0] = 21;
     sentence_font.top_xy[1] = 16;// + sentence_font.font_size;
     sentence_font.num_xy[0] = 23;
     sentence_font.num_xy[1] = 16;
+    sentence_font.setFontParametersForScaling(DEFAULT_FONT_SIZE, DEFAULT_FONT_SIZE,
+                                              FontInfo::global_scale);
     sentence_font.pitch_xy[0] = sentence_font.font_size_xy[0];
     sentence_font.pitch_xy[1] = 2 + sentence_font.font_size_xy[1];
     sentence_font.wait_time = 20;
