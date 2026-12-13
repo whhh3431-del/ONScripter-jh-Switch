@@ -530,6 +530,13 @@ ONScripter::ONScripter()
     fullscreen_mode = false;
     stretch_mode = false;
     window_mode = false;
+    side_text_enabled = true;
+    side_text_texture = NULL;
+    side_text_font = NULL;
+    side_text_font_px = 0;
+    side_text_cached_count = -1;
+    side_text_cached_page = NULL;
+    side_text_last_update = 0;
     sprite_info  = new AnimationInfo[MAX_SPRITE_NUM];
     sprite2_info = new AnimationInfo[MAX_SPRITE2_NUM];
     texture_info = new AnimationInfo[MAX_TEXTURE_NUM];
@@ -558,6 +565,15 @@ ONScripter::~ONScripter()
     delete[] wm_icon_string;
     wm_title_string = nullptr;
     wm_icon_string = nullptr;
+
+    if (side_text_texture) {
+        SDL_DestroyTexture(side_text_texture);
+        side_text_texture = nullptr;
+    }
+    if (side_text_font) {
+        if (TTF_WasInit()) TTF_CloseFont((TTF_Font*)side_text_font);
+        side_text_font = nullptr;
+    }
 
     reset();
 
@@ -1081,6 +1097,8 @@ void ONScripter::flushDirect( SDL_Rect &rect, int refresh_mode )
     renderSwitchMouseCursor();
 #endif
 
+    drawSideText();
+
     SDL_RenderPresent(renderer);
 }
 
@@ -1233,6 +1251,137 @@ void ONScripter::toggleStretchMode()
 #endif
     screen_dirty_flag = true;
     dirty_rect.fill(screen_width, screen_height);
+}
+
+void ONScripter::setSideText(bool enabled)
+{
+    side_text_enabled = enabled;
+    if (!enabled && side_text_texture) {
+        SDL_DestroyTexture(side_text_texture);
+        side_text_texture = NULL;
+        side_text_cached_count = -1;
+    }
+}
+
+void ONScripter::drawSideText()
+{
+    if (!side_text_enabled || !renderer || !coding2utf16) return;
+    // Stretched mode has no letterbox bar to draw in.
+    if (stretch_mode && fullscreen_mode) return;
+
+    const int bar_x = render_view_rect.x + render_view_rect.w;
+    const int bar_w = device_width - bar_x;
+    if (bar_w < 80) return;
+
+    const int want_px = (device_height / 45) > 12 ? (device_height / 45) : 12;
+    if (side_text_font && side_text_font_px != want_px) {
+        TTF_CloseFont((TTF_Font*)side_text_font);
+        side_text_font = NULL;
+        side_text_cached_count = -1;
+    }
+    if (!side_text_font) {
+        if (!font_file) return;
+        side_text_font = TTF_OpenFont(font_file, want_px);
+        if (!side_text_font) {
+            side_text_enabled = false;  // avoid retrying every frame
+            return;
+        }
+        side_text_font_px = want_px;
+        side_text_cached_count = -1;
+    }
+
+    if (!current_page || current_page->text_count <= 0) {
+        if (side_text_texture) {
+            SDL_DestroyTexture(side_text_texture);
+            side_text_texture = NULL;
+        }
+        side_text_cached_count = -1;
+        return;
+    }
+
+    const Uint32 now = SDL_GetTicks();
+    const bool page_changed = (side_text_cached_page != (void*)current_page);
+    const bool text_changed = (side_text_cached_count != current_page->text_count);
+    if (page_changed || text_changed) {
+        static char utf8[8192];
+        int out = 0;
+        const unsigned char *src = (const unsigned char*)current_page->text;
+        const int n = current_page->text_count;
+        const int max_cols = (bar_w - 20) / want_px;
+        const int max_half = (max_cols > 1 ? max_cols : 1) * 2;
+        int half_cols = 0;
+
+        for (int i = 0; i < n; ) {
+            const unsigned char c = src[i];
+            if (c == 0x0a) {
+                if (out < (int)sizeof(utf8) - 1) utf8[out++] = '\n';
+                half_cols = 0;
+                ++i;
+                continue;
+            }
+            if (c == '(') {  // ruby markup (ruby/body)
+                while (i < n && src[i] != ')') ++i;
+                if (i < n) ++i;
+                continue;
+            }
+            if (c == '<') {  // inline button tag
+                while (i < n && src[i] != '>') ++i;
+                if (i < n) ++i;
+                continue;
+            }
+            if (c == '\\' || c == '@') { ++i; continue; }
+
+            uint16_t uni = c;
+            int adv = 1;
+            if (coding2utf16->force_utf8) {
+                const char *p = (const char*)src + i;
+                uni = coding2utf16->convUTF8ToUTF16(&p);
+                adv = (int)(p - (const char*)src) - i;
+                if (adv <= 0) adv = 1;
+            }
+            else if (c >= 0x81 && i + 1 < n) {
+                uni = coding2utf16->conv2UTF16((uint16_t)((c << 8) | src[i + 1]));
+                adv = 2;
+            }
+            else if ((c & 0xe0) == 0xa0 || (c & 0xe0) == 0xc0) {
+                uni = c - 0xa0 + 0xff60;
+            }
+
+            const int w = (uni < 0x2000) ? 1 : 2;
+            if (half_cols + w > max_half) {
+                if (out < (int)sizeof(utf8) - 1) utf8[out++] = '\n';
+                half_cols = 0;
+            }
+
+            unsigned char ub[4];
+            int len = coding2utf16->convUTF16ToUTF8(ub, uni);
+            if (out + len < (int)sizeof(utf8) - 1) {
+                memcpy(utf8 + out, ub, len);
+                out += len;
+            }
+            half_cols += w;
+            i += adv;
+        }
+        utf8[out] = '\0';
+
+        SDL_Color color = {0xff, 0xff, 0xff};
+        SDL_Surface *surf = TTF_RenderUTF8_Blended((TTF_Font*)side_text_font, utf8, color);
+        if (surf) {
+            if (side_text_texture) SDL_DestroyTexture(side_text_texture);
+            side_text_texture = SDL_CreateTextureFromSurface(renderer, surf);
+            SDL_FreeSurface(surf);
+            side_text_cached_count = current_page->text_count;
+            side_text_cached_page = (void*)current_page;
+            side_text_last_update = now;
+        }
+    }
+
+    if (side_text_texture) {
+        int tw = 0, th = 0;
+        SDL_QueryTexture(side_text_texture, NULL, NULL, &tw, &th);
+        SDL_Rect dst = {bar_x + 10, 16, tw, th};
+        SDL_RenderCopy(renderer, side_text_texture, NULL, &dst);
+    }
 }
 
 void ONScripter::setFullScreen(bool fullscreen) {

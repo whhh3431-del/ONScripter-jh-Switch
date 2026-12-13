@@ -82,6 +82,7 @@ void optionHelp()
     printf( "      --fullscreen2\tstart in fullscreen mode with stretch (f10 toggle stretch)\n");
     printf( "      --sharpness 3.1 \t use gles to make image sharp\n");
     printf( "      --fontscale 1.25\tincrease dialogue text size (1.0-3.0)\n");
+    printf( "      --nosidetext\thide the side text panel in the letterbox bar\n");
     printf( "      --no-video\tdo not decode video\n");
     printf( "      --no-vsync\tturn off vsync\n\n");
 
@@ -432,6 +433,12 @@ void parseOption(int argc, char *argv[]) {
                 FontInfo::global_scale = atof(argv[0]);
                 if ( FontInfo::global_scale < 1.0 ) FontInfo::global_scale = 1.0;
                 if ( FontInfo::global_scale > 3.0 ) FontInfo::global_scale = 3.0;
+            }
+            else if ( !strcmp( argv[0]+1, "nosidetext" ) ){
+                ons.setSideText(false);
+            }
+            else if ( !strcmp( argv[0]+1, "sidetext" ) ){
+                ons.setSideText(true);
             }
             else if (!strcmp(argv[0]+1, "-no-video")){
 			    ons.setVideoOff();

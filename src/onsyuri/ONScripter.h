@@ -353,6 +353,16 @@ private:
     bool stretch_mode;
     bool window_mode;
 
+    // Side text panel: a small mirror of the current page shown in the
+    // pillarbox bar when the game aspect ratio does not fill the screen.
+    bool side_text_enabled;
+    SDL_Texture *side_text_texture;
+    void *side_text_font;
+    int side_text_font_px;
+    int side_text_cached_count;
+    void *side_text_cached_page;
+    Uint32 side_text_last_update;
+
     // start-up options
     bool cdaudio_flag;
     char *default_font;
@@ -440,7 +450,9 @@ private:
     void warpMouse(int x, int y);
     void setFullScreen(bool fullscreen);
     void toggleStretchMode();
+    void drawSideText();
 public:
+    void setSideText(bool enabled);
     void executeLabel();
     void runScript();
     AnimationInfo *getSpriteInfo(int no){ return &sprite_info[no]; };
