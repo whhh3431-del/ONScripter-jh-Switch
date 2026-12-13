@@ -40,7 +40,7 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install Switch dependencies
+      - name: Ensure Switch dependencies
         run: |
           set -e
           PKGS="switch-sdl2 switch-sdl2_ttf switch-sdl2_image switch-sdl2_mixer \
@@ -48,8 +48,14 @@ jobs:
                 switch-harfbuzz switch-zlib switch-bzip2 switch-libogg \
                 switch-libvorbisidec switch-libmodplug switch-mpg123 \
                 switch-opusfile switch-liblua51"
-          # pkg.devkitpro.org occasionally rejects CI runner IPs with a
-          # Cloudflare 403; retry for a few minutes before giving up.
+          # The devkita64 image already ships switch-dev and switch-portlibs.
+          # Check offline first: if everything is present, no network is needed.
+          if dkp-pacman -S --noconfirm --needed $PKGS; then
+            echo "All Switch dependencies already present in the image."
+            exit 0
+          fi
+          # Only if something is missing, fall back to syncing the repos.
+          # pkg.devkitpro.org sometimes rejects CI runner IPs with a 403.
           for attempt in $(seq 1 12); do
             echo "::group::dependency install attempt $attempt"
             if dkp-pacman -Sy --noconfirm --disable-download-timeout && \
