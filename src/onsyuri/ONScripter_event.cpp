@@ -34,6 +34,7 @@
 #include <switch.h>
 static PadState g_pad;
 static bool g_pad_initialized = false;
+static bool g_stretch_toggle_requested = false;
 static float g_mouse_x = 640.0f;  // Virtual mouse position in DEVICE coordinates
 static float g_mouse_y = 360.0f;
 static int g_device_width = 1280;   // Will be updated when engine initializes
@@ -201,6 +202,20 @@ void pollSwitchInput()
     u64 kDown = padGetButtonsDown(&g_pad);
     u64 kUp = padGetButtonsUp(&g_pad);
 
+    // ZL+ZR held together for ~320ms toggles 4:3 letterbox / stretch-to-fill.
+    // A dwell threshold keeps the individual ZL/ZR page keys usable.
+    const u64 held = padGetButtons(&g_pad);
+    const bool stretch_combo =
+        (held & (HidNpadButton_ZL | HidNpadButton_ZR)) ==
+        (HidNpadButton_ZL | HidNpadButton_ZR);
+    static int stretch_combo_frames = 0;
+    if (stretch_combo) {
+        if (stretch_combo_frames < 1000) ++stretch_combo_frames;
+        if (stretch_combo_frames == 20) g_stretch_toggle_requested = true;
+    } else {
+        stretch_combo_frames = 0;
+    }
+
     // Button to key mapping (excluding left stick directions - those control mouse)
     struct ButtonMapping {
         u64 button;
@@ -228,6 +243,12 @@ void pollSwitchInput()
     const int num_mappings = sizeof(mappings) / sizeof(mappings[0]);
 
     for (int i = 0; i < num_mappings; i++) {
+        // While the stretch combo is held, do not fire the single-key
+        // page up/down actions for ZL / ZR.
+        if (stretch_combo &&
+            (mappings[i].button == HidNpadButton_ZL ||
+             mappings[i].button == HidNpadButton_ZR))
+            continue;
         if (kDown & mappings[i].button) {
             SDL_Event event;
             event.type = SDL_KEYDOWN;
@@ -1308,6 +1329,11 @@ void ONScripter::runEventLoop()
     while (true) {
         // Poll Switch HID input and inject as SDL events
         pollSwitchInput();
+
+        if (g_stretch_toggle_requested) {
+            g_stretch_toggle_requested = false;
+            toggleStretchMode();
+        }
 
         // Use timeout to avoid blocking - this allows regular input polling
         if (!SDL_WaitEventTimeout(&event, 16)) { // ~60fps

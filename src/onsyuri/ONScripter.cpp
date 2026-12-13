@@ -1217,6 +1217,24 @@ void ONScripter::warpMouse(int x, int y) {
     SDL_WarpMouseInWindow(NULL, x, y);
 }
 
+void ONScripter::toggleStretchMode()
+{
+    stretch_mode = !stretch_mode;
+    // The stretch render path is gated on fullscreen_mode as well.
+    fullscreen_mode = stretch_mode;
+    calcRenderRect();
+#ifdef SWITCH
+    extern void setSwitchDeviceBounds(int device_w, int device_h,
+                                      int view_x, int view_y,
+                                      int view_w, int view_h);
+    setSwitchDeviceBounds(device_width, device_height,
+                          render_view_rect.x, render_view_rect.y,
+                          render_view_rect.w, render_view_rect.h);
+#endif
+    screen_dirty_flag = true;
+    dirty_rect.fill(screen_width, screen_height);
+}
+
 void ONScripter::setFullScreen(bool fullscreen) {
     if (fullscreen != fullscreen_mode) {
 #if defined(ANDROID)

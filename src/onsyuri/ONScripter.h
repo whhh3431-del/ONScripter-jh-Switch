@@ -439,6 +439,7 @@ private:
     void mouseOverCheck( int x, int y );
     void warpMouse(int x, int y);
     void setFullScreen(bool fullscreen);
+    void toggleStretchMode();
 public:
     void executeLabel();
     void runScript();
