@@ -1261,6 +1261,15 @@ void ONScripter::setSideText(bool enabled)
         side_text_texture = NULL;
         side_text_cached_count = -1;
     }
+    if (renderer) {
+        screen_dirty_flag = true;
+        dirty_rect.fill(screen_width, screen_height);
+    }
+}
+
+void ONScripter::toggleSideText()
+{
+    setSideText(!side_text_enabled);
 }
 
 void ONScripter::drawSideText()

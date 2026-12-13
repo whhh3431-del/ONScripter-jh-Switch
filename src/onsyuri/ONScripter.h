@@ -453,6 +453,7 @@ private:
     void drawSideText();
 public:
     void setSideText(bool enabled);
+    void toggleSideText();
     void executeLabel();
     void runScript();
     AnimationInfo *getSpriteInfo(int no){ return &sprite_info[no]; };

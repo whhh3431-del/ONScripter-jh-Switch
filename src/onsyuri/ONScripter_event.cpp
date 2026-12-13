@@ -35,6 +35,7 @@
 static PadState g_pad;
 static bool g_pad_initialized = false;
 static bool g_stretch_toggle_requested = false;
+static bool g_side_text_toggle_requested = false;
 static float g_mouse_x = 640.0f;  // Virtual mouse position in DEVICE coordinates
 static float g_mouse_y = 360.0f;
 static int g_device_width = 1280;   // Will be updated when engine initializes
@@ -216,6 +217,18 @@ void pollSwitchInput()
         stretch_combo_frames = 0;
     }
 
+    // ZR toggles the side text panel on release. Pressing ZR together with
+    // ZL is the stretch combo, so that press is ignored.
+    static bool zr_side_candidate = false;
+    if ((kDown & HidNpadButton_ZR) && !(held & HidNpadButton_ZL))
+        zr_side_candidate = true;
+    if (stretch_combo)
+        zr_side_candidate = false;
+    if (kUp & HidNpadButton_ZR) {
+        if (zr_side_candidate) g_side_text_toggle_requested = true;
+        zr_side_candidate = false;
+    }
+
     // Button to key mapping (excluding left stick directions - those control mouse)
     struct ButtonMapping {
         u64 button;
@@ -230,7 +243,6 @@ void pollSwitchInput()
         { HidNpadButton_L,         SDLK_o },        // L -> Log
         { HidNpadButton_R,         SDLK_s },        // R -> Save
         { HidNpadButton_ZL,        SDLK_PAGEUP },   // ZL -> Page up
-        { HidNpadButton_ZR,        SDLK_PAGEDOWN }, // ZR -> Page down
         { HidNpadButton_Plus,      SDLK_a },        // + -> Menu
         { HidNpadButton_Minus,     SDLK_0 },        // - -> Back
         { HidNpadButton_Up,        SDLK_UP },       // D-Pad Up
@@ -1333,6 +1345,11 @@ void ONScripter::runEventLoop()
         if (g_stretch_toggle_requested) {
             g_stretch_toggle_requested = false;
             toggleStretchMode();
+        }
+
+        if (g_side_text_toggle_requested) {
+            g_side_text_toggle_requested = false;
+            toggleSideText();
         }
 
         // Use timeout to avoid blocking - this allows regular input polling
