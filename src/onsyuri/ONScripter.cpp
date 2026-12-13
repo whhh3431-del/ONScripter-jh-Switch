@@ -89,6 +89,11 @@ void ONScripter::calcRenderRect() {
 
     render_view_rect.x = (width - screen_device_width) / 2;
     render_view_rect.y = (height - screen_device_height) / 2;
+    // With the side text panel on, anchor the game to the left so the
+    // remaining bar is wide enough for readable text.
+    if (side_text_enabled && !(stretch_mode && fullscreen_mode) &&
+        width > screen_device_width)
+        render_view_rect.x = 0;
     render_view_rect.w = screen_device_width;
     render_view_rect.h = screen_device_height;
 
@@ -1262,6 +1267,15 @@ void ONScripter::setSideText(bool enabled)
         side_text_cached_count = -1;
     }
     if (renderer) {
+        calcRenderRect();
+#ifdef SWITCH
+        extern void setSwitchDeviceBounds(int device_w, int device_h,
+                                          int view_x, int view_y,
+                                          int view_w, int view_h);
+        setSwitchDeviceBounds(device_width, device_height,
+                              render_view_rect.x, render_view_rect.y,
+                              render_view_rect.w, render_view_rect.h);
+#endif
         screen_dirty_flag = true;
         dirty_rect.fill(screen_width, screen_height);
     }
@@ -1282,7 +1296,8 @@ void ONScripter::drawSideText()
     const int bar_w = device_width - bar_x;
     if (bar_w < 80) return;
 
-    const int want_px = (device_height / 45) > 12 ? (device_height / 45) : 12;
+    // ~3 mm tall on the handheld screen (720p panel) -> roughly 28 px.
+    const int want_px = (device_height / 25) > 16 ? (device_height / 25) : 16;
     if (side_text_font && side_text_font_px != want_px) {
         TTF_CloseFont((TTF_Font*)side_text_font);
         side_text_font = NULL;
@@ -1374,15 +1389,48 @@ void ONScripter::drawSideText()
         }
         utf8[out] = '\0';
 
-        SDL_Color color = {0xff, 0xff, 0xff};
-        SDL_Surface *surf = TTF_RenderUTF8_Blended((TTF_Font*)side_text_font, utf8, color);
-        if (surf) {
-            if (side_text_texture) SDL_DestroyTexture(side_text_texture);
-            side_text_texture = SDL_CreateTextureFromSurface(renderer, surf);
-            SDL_FreeSurface(surf);
-            side_text_cached_count = current_page->text_count;
-            side_text_cached_page = (void*)current_page;
-            side_text_last_update = now;
+        // TTF_RenderUTF8_Blended ignores '\n', so compose the lines manually.
+        char *lines[128];
+        int nlines = 0;
+        lines[nlines++] = utf8;
+        for (char *q = utf8; *q && nlines < 128; ++q) {
+            if (*q == '\n') {
+                *q = '\0';
+                lines[nlines++] = q + 1;
+            }
+        }
+
+        const int line_skip = TTF_FontLineSkip((TTF_Font*)side_text_font);
+        int max_w = 0;
+        for (int li = 0; li < nlines; ++li) {
+            if (!lines[li][0]) continue;
+            int lw = 0, lh = 0;
+            if (TTF_SizeUTF8((TTF_Font*)side_text_font, lines[li], &lw, &lh) == 0 && lw > max_w)
+                max_w = lw;
+        }
+        if (max_w > 0) {
+            SDL_Surface *combined = SDL_CreateRGBSurfaceWithFormat(
+                0, max_w, line_skip * nlines, 32, SDL_PIXELFORMAT_RGBA32);
+            if (combined) {
+                SDL_FillRect(combined, NULL, SDL_MapRGBA(combined->format, 0, 0, 0, 0));
+                SDL_Color color = {0xff, 0xff, 0xff};
+                for (int li = 0; li < nlines; ++li) {
+                    if (!lines[li][0]) continue;
+                    SDL_Surface *ls = TTF_RenderUTF8_Blended(
+                        (TTF_Font*)side_text_font, lines[li], color);
+                    if (!ls) continue;
+                    SDL_SetSurfaceBlendMode(ls, SDL_BLENDMODE_BLEND);
+                    SDL_Rect dst = {0, li * line_skip, ls->w, ls->h};
+                    SDL_BlitSurface(ls, NULL, combined, &dst);
+                    SDL_FreeSurface(ls);
+                }
+                if (side_text_texture) SDL_DestroyTexture(side_text_texture);
+                side_text_texture = SDL_CreateTextureFromSurface(renderer, combined);
+                SDL_FreeSurface(combined);
+                side_text_cached_count = current_page->text_count;
+                side_text_cached_page = (void*)current_page;
+                side_text_last_update = now;
+            }
         }
     }
 
