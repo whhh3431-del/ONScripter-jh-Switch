@@ -1307,8 +1307,9 @@ void ONScripter::drawSideText()
         int out = 0;
         const unsigned char *src = (const unsigned char*)current_page->text;
         const int n = current_page->text_count;
-        const int max_cols = (bar_w - 20) / want_px;
-        const int max_half = (max_cols > 1 ? max_cols : 1) * 2;
+        // Hard wrap at 8 full-width characters per line so the panel
+        // always stays inside the letterbox bar.
+        const int max_half = 16;
         int half_cols = 0;
 
         for (int i = 0; i < n; ) {
@@ -1379,7 +1380,12 @@ void ONScripter::drawSideText()
     if (side_text_texture) {
         int tw = 0, th = 0;
         SDL_QueryTexture(side_text_texture, NULL, NULL, &tw, &th);
-        SDL_Rect dst = {bar_x + 10, 16, tw, th};
+        const int avail_w = bar_w - 16;
+        if (avail_w > 0 && tw > avail_w) {
+            th = th * avail_w / tw;
+            tw = avail_w;
+        }
+        SDL_Rect dst = {bar_x + 8, 16, tw, th};
         SDL_RenderCopy(renderer, side_text_texture, NULL, &dst);
     }
 }
