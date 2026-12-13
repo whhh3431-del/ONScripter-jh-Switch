@@ -1331,9 +1331,9 @@ void ONScripter::drawSideText()
         int out = 0;
         const unsigned char *src = (const unsigned char*)current_page->text;
         const int n = current_page->text_count;
-        // Hard wrap at 8 full-width characters per line so the panel
+        // Hard wrap at 10 full-width characters per line so the panel
         // always stays inside the letterbox bar.
-        const int max_half = 16;
+        const int max_half = 20;
         int half_cols = 0;
 
         for (int i = 0; i < n; ) {
